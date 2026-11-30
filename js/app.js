@@ -1,10 +1,10 @@
 import {
   confrontoBenchmark, CATEGORIE, NON_COSTI, monthKey, addMonths, monthDiff, monthsBetween, monthLabel, MESI,
-  registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, nottiTra,
-} from './finance.js?v=20261121a';
-import { getConfig, setConfig, makeStore } from './store.js?v=20261121a';
-import { createInfo } from './info.js?v=20261121a';
-import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261121a';
+  registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
+} from './finance.js?v=20261130a';
+import { getConfig, setConfig, makeStore } from './store.js?v=20261130a';
+import { createInfo } from './info.js?v=20261130a';
+import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261130a';
 
 // ---------- Stato ----------
 let data = null;
@@ -361,7 +361,7 @@ function renderRicaviChart(R) {
   // anno solare: da gennaio a dicembre, a prescindere dal mese in cui è iniziata la gestione
   // lordo previsto dalle prenotazioni inserite a mano, per mese di check-out
   const prev = {};
-  for (const b of data.prenotazioni || []) if (b.stato !== 'cancellata' && b.check_out) prev[b.check_out.slice(0, 7)] = (prev[b.check_out.slice(0, 7)] || 0) + Number(b.lordo || 0);
+  for (const b of data.prenotazioni || []) if (b.stato !== 'cancellata' && b.check_out) prev[b.check_out.slice(0, 7)] = (prev[b.check_out.slice(0, 7)] || 0) + lordoPrenotazione(data, b);
   const ultimoPrev = Object.keys(prev).sort().pop();
   const annoMax = Math.max(Number(fine.slice(0, 4)), ultimoPrev ? Number(ultimoPrev.slice(0, 4)) : 0);
   const anni = []; for (let y = Number(inizio.slice(0, 4)); y <= annoMax; y++) anni.push(String(y));
@@ -711,7 +711,7 @@ function renderPrenotazioni() {
   const righe = (arr) => `<table><thead><tr><th>Check-in</th><th>Check-out</th><th class="n">Notti</th><th>Canale</th><th class="n">Lordo</th><th class="n">Netto per te</th><th>Stato</th><th></th></tr></thead><tbody>${arr.map((b) => {
     const x = nettoPrenotazione(data, b, { iva: ui.cop?.iva }); const annullata = b.stato === 'cancellata';
     return `<tr${annullata ? ' style="opacity:.55"' : ''}><td>${d(b.check_in)}</td><td>${d(b.check_out)}</td><td class="n">${nottiTra(b.check_in, b.check_out)}</td><td>${esc(b.canale)}</td>
-      <td class="n">${eur(b.lordo, 2)}</td><td class="n">${annullata ? '—' : `${eur(x.netto, 2)}<span class="est" title="stima: lordo − commissione canale − fee PM">ᶜ</span>`}</td>
+      <td class="n">${eur(x.lordo, 2)}${x.lordo !== Number(b.lordo) ? `<span class="est" title="Inserito ${eur(b.lordo, 2)} (prezzo Kross, senza commissione ${esc(b.canale)}): il lordo è prezzo + commissione">ᵃ</span>` : ''}</td><td class="n">${annullata ? '—' : `${eur(x.netto, 2)}<span class="est" title="stima: lordo − commissione canale − fee PM">ᶜ</span>`}</td>
       <td><span class="badge ${annullata ? 'bad' : 'ok'}">${esc(b.stato || 'confermata')}</span></td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-edit-pren="${esc(b.id)}">Modifica</button><button class="btn small ghost danger" data-del-pren="${esc(b.id)}">Elimina</button></td></tr>`
       + (b.nota ? `<tr><td></td><td colspan="7" class="muted" style="font-size:var(--fs-xs);border-top:0">${esc(b.nota)}</td></tr>` : '');
@@ -725,7 +725,7 @@ function renderPrenotazioni() {
   const gruppo = (m, sep) => {
     const bs = per[m]; const att = bs.filter((b) => b.stato !== 'cancellata'); const ann = bs.length - att.length;
     const notti = att.reduce((t, b) => t + nottiTra(b.check_in, b.check_out), 0);
-    const lordo = att.reduce((t, b) => t + Number(b.lordo), 0);
+    const lordo = att.reduce((t, b) => t + lordoPrenotazione(data, b), 0);
     const netto = att.reduce((t, b) => t + nettoPrenotazione(data, b, { iva: ui.cop?.iva }).netto, 0);
     const res = conResoconto.has(m);
     return { key: m, sep, aperto: m === primo,
@@ -745,17 +745,25 @@ function renderPrenotazioni() {
     await persist('Elimina prenotazione');
   });
 }
+function aggiornaHintLordo() {
+  const airbnb = $('#f-pren').canale.value === 'Airbnb';
+  $('#lbl-lordo').textContent = airbnb ? 'Price in Kross (€)' : 'Importo lordo (€)';
+  $('#hint-lordo').textContent = airbnb
+    ? 'La camera così com\'è in Kross, senza commissione Airbnb né city tax: la commissione la aggiungo io per ottenere il lordo del PM.'
+    : 'Il prezzo della camera in Kross, senza city tax.';
+}
+$('#f-pren').canale.addEventListener('change', aggiornaHintLordo);
 function fillPren(b) {
   const f = $('#f-pren');
   f.reset();
-  f.canale.value = b.canale; f.check_in.value = b.check_in; f.check_out.value = b.check_out; f.lordo.value = b.lordo;
+  f.canale.value = b.canale; aggiornaHintLordo(); f.check_in.value = b.check_in; f.check_out.value = b.check_out; f.lordo.value = b.lordo;
   f.stato.value = b.stato || 'confermata'; f.nota.value = b.nota || ''; f.dataset.id = b.id;
   $('#pren-form-title').textContent = 'Modifica prenotazione';
   $('[data-again]', f).hidden = true;
   apri(dlgPren);
 }
 $('#btn-new-pren').addEventListener('click', () => { $('#f-pren').reset(); apri(dlgPren); });
-$('#f-pren').addEventListener('reset', (e) => { delete e.target.dataset.id; $('#pren-form-title').textContent = 'Nuova prenotazione'; $('[data-again]', e.target).hidden = false; });
+$('#f-pren').addEventListener('reset', (e) => { delete e.target.dataset.id; $('#pren-form-title').textContent = 'Nuova prenotazione'; $('[data-again]', e.target).hidden = false; setTimeout(aggiornaHintLordo, 0); });
 $('#f-pren').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const fd = new FormData(f);

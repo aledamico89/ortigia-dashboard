@@ -127,7 +127,7 @@ export function createInfo(fmt) {
       t: 'Prenotazioni',
       cosa: 'Inserisci a mano le prenotazioni che vedi nel gestionale del PM. Servono solo a prevedere se coprono la rata del mutuo: non entrano in nessuna metrica.',
       sezioni: [
-        { h: 'Cosa inserire', html: 'L\'importo <strong>lordo totale</strong>, quello pagato dall\'ospite. La dashboard stima quanto resta a te togliendo la commissione del canale e la fee del PM, e lo confronta con la rata.' },
+        { h: 'Cosa inserire', html: 'Il <strong>«Price»</strong> della camera come lo vedi in Kross, <strong>senza city tax</strong> (non è un ricavo). Per Booking coincide con il lordo del PM. Per <strong>Airbnb</strong> Kross mostra la camera senza la commissione Airbnb, addebitata a parte: la dashboard la aggiunge (prezzo + commissione = lordo del PM) e poi toglie fee del PM e commissione per stimare quanto resta a te e confrontarlo con la rata.' },
         { h: 'A che mese appartiene', html: 'Ogni prenotazione conta per il mese di <strong>check-out</strong>, come nel resoconto del PM. Quando importi il resoconto di quel mese, i numeri veri sostituiscono quelli inseriti qui (il mese mostra il badge «nel resoconto»).' },
         { h: 'Totali del mese', html: 'Nella riga di ogni mese trovi lordo e netto stimato per te (ᶜ). Le prenotazioni cancellate restano in elenco ma non entrano nei totali.' },
       ],

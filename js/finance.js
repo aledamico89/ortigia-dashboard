@@ -403,9 +403,23 @@ export function confrontoBenchmark(data, righe) {
 const IVA = 0.22;
 export const nottiTra = (da, a) => Math.max(0, Math.round((Date.parse(a) - Date.parse(da)) / 86400000));
 
+/**
+ * Lordo di una prenotazione inserita a mano, confrontabile con quello del resoconto del PM.
+ * In Kross il «Price» di una prenotazione Airbnb è la camera SENZA la commissione Airbnb (addebitata a parte): il lordo del PM è
+ * prezzo + commissione. Per quei canali l'importo inserito viene quindi riportato al lordo (prezzo ÷ (1 − tariffa)).
+ * Per Booking il prezzo coincide già con il lordo del PM. La city tax non è un ricavo e non va inserita.
+ */
+const IMPORTO_SENZA_COMMISSIONE = { Airbnb: true };
+export function lordoPrenotazione(data, b) {
+  const x = Number(b.lordo || 0);
+  const t = data.pm?.tariffe_portali?.[b.canale] ?? 0;
+  const senza = (data.pm?.importo_senza_commissione ?? IMPORTO_SENZA_COMMISSIONE)[b.canale];
+  return senza && t > 0 && t < 1 ? r2(x / (1 - t)) : x;
+}
+
 /** Quanto resta a te da una prenotazione inserita a mano: lordo − portale del canale − fee PM (− cedolare, se richiesta). */
 export function nettoPrenotazione(data, b, { ced = false, iva = false } = {}) {
-  const lordo = Number(b.lordo || 0);
+  const lordo = lordoPrenotazione(data, b);
   const comm = r2(lordo * (data.pm?.tariffe_portali?.[b.canale] ?? 0));
   const baseFee = data.pm.base === 'lordo' ? lordo : lordo - comm;
   const fee = r2(baseFee * data.pm.fee * (iva ? 1 + IVA : 1));
