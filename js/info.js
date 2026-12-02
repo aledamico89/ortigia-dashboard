@@ -66,8 +66,9 @@ export function createInfo(fmt) {
     debito: {
       t: 'Debito residuo',
       cosa: 'Quanto devi ancora alla banca.',
-      calc: ({ k, data }) => `Mutuo iniziale ${eur(data.mutuo.importo)} − capitale già rimborsato ${eur(k.capRimb)} = <strong>${eur(k.debito)}</strong>.`,
+      calc: ({ k, data, sm }) => { const s = sm || { debito: k.debito, capRimb: k.capRimb }; return `Mutuo iniziale ${eur(data.mutuo.importo)} − capitale già rimborsato ${eur(s.capRimb)} = <strong>${eur(s.debito)}</strong>.`; },
       leggi: 'Ogni rata ha due parti: interessi (costo) e quota capitale (riduce il debito). All\'inizio la quota capitale è piccola, circa 258 € su 782 €, poi cresce ogni mese.',
+      nota: ({ sm, fine }) => (sm?.n ? `Aggiornato alla rata n. ${sm.n}: la prendo dalle rate che segni come pagate in Registro → Rate del mutuo, oppure dall'ultimo mese chiuso se è più avanti. Patrimonio netto, LTV, ROI e breakeven restano calcolati fino a ${monthLabel(fine, true)}, l'ultimo mese con il resoconto del PM.` : 'Nessuna rata ancora pagata. Quando la banca addebita la prima, segnala la rata in Registro → Rate del mutuo.'),
     },
     equity: {
       t: 'Patrimonio netto immobiliare',
@@ -96,7 +97,7 @@ export function createInfo(fmt) {
     mutuoPct: {
       t: 'Mutuo rimborsato',
       cosa: 'La percentuale del mutuo che hai già restituito alla banca.',
-      calc: ({ k, data }) => `Capitale rimborsato ÷ mutuo iniziale = <strong>${pct(k.capRimb / data.mutuo.importo)}</strong>.`,
+      calc: ({ k, data, sm }) => `Capitale rimborsato ÷ mutuo iniziale = <strong>${pct((sm || k).capRimb / data.mutuo.importo)}</strong>.`,
       leggi: 'Cresce lentamente all\'inizio e più velocemente negli ultimi anni (ammortamento alla francese).',
     },
     ltv: {
@@ -139,6 +140,16 @@ export function createInfo(fmt) {
         { h: 'Esempi', html: 'Bolletta Edison di 180 € per nov–dic → competenza 2026-11 → 2026-12. TARI annuale → competenza gen–dic. Un <strong>rimborso anticipato</strong> riduce il debito e ricalcola la rata. Una <strong>cedolare versata (F24)</strong> abbassa le tasse da accantonare.' },
         { h: 'Stato', html: '<em>Da pagare</em> = bolletta ricevuta con scadenza (es. TARI «entro il…»). <em>Programmata</em> = addebito già fissato (es. RID) con la data prevista. <em>Pagata</em> = uscita effettiva. Lo stato non cambia i conti: una bolletta ricevuta è già un costo di competenza.' },
         { h: 'Totali del mese', html: 'Ogni mese raggruppa le spese in base alla loro data (pagamento, scadenza o addebito) e ne mostra la somma: è l\'uscita di cassa del mese, non la competenza.' },
+      ],
+    },
+    rate: {
+      t: 'Rate del mutuo',
+      cosa: 'Il piano di ammortamento rata per rata e le rate che hai già pagato. Il piano è calcolato da importo, TAN e durata; qui confermi ogni rata quando la banca la addebita.',
+      sezioni: [
+        { h: 'Come registrare una rata', html: 'Sulla riga della rata premi <strong>«Segna pagata»</strong>: data e importo sono già quelli del piano, correggili se l\'addebito è diverso. Il pulsante compare nei giorni dell\'addebito; una rata passata e non registrata è <em>Da confermare</em>.' },
+        { h: 'Cosa cambia', html: 'Le card <strong>Debito residuo</strong> e <strong>Mutuo rimborsato</strong> in Panoramica si aggiornano all\'ultima rata pagata, senza aspettare il resoconto del PM. Cash flow, ROI, patrimonio netto e breakeven continuano a contare fino all\'ultimo mese chiuso, perché dipendono anche dagli incassi di quel mese.' },
+        { h: 'Importo diverso dal piano', html: 'Se l\'importo addebitato è diverso lo vedi con un asterisco (ᵃ) sulla riga, ma i conti restano quelli del piano. Per correggerli aggiorna rata, spese di incasso o preammortamento in Impostazioni.' },
+        { h: 'Rimborso anticipato', html: 'Si inserisce in <em>Spese e bollette</em> con categoria «Rimborso anticipato mutuo»: il piano si ricalcola e le rate qui sotto cambiano.' },
       ],
     },
     bench: {

@@ -1,10 +1,10 @@
 import {
   confrontoBenchmark, CATEGORIE, NON_COSTI, monthKey, addMonths, monthDiff, monthsBetween, monthLabel, MESI,
   registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
-} from './finance.js?v=20261130a';
-import { getConfig, setConfig, makeStore } from './store.js?v=20261130a';
-import { createInfo } from './info.js?v=20261130a';
-import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261130a';
+} from './finance.js?v=20261202a';
+import { getConfig, setConfig, makeStore } from './store.js?v=20261202a';
+import { createInfo } from './info.js?v=20261202a';
+import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261202a';
 
 // ---------- Stato ----------
 let data = null;
@@ -245,6 +245,7 @@ function renderAll() {
   renderCopertura();
   renderRegistro();
   renderPrenotazioni();
+  renderRate();
   renderSimulatore();
   renderMercato();
   renderGetquin();
@@ -296,6 +297,7 @@ function renderPanoramica() {
   $('#m2-sub').textContent = k.posizione >= 0 ? 'Raggiunto' : etaPatr ? `Previsto ${monthLabel(etaPatr, true)} · rivalutazione ${pct(p.rivalutazione)} annua` : `Non raggiunto entro 30 anni con lo scenario ${scenLabel}`;
 
   // KPI
+  const sm = statoMutuo(reg.piano);
   const ann = k.mesi < 12 ? `annualizzato su ${k.mesi} ${k.mesi === 1 ? 'mese' : 'mesi'}` : 'annualizzato';
   const tiles = [
     ['Rendimento netto su prezzo', pct(k.rendNetto), `${ann} · reddito netto dopo tasse ÷ ${eur(data.immobile.prezzo)}`, cls(k.rendNetto), 'rendNetto'],
@@ -307,19 +309,19 @@ function renderPanoramica() {
   // In modalità privacy le card con importi assoluti diventano indicatori percentuali
   tiles.push(...(ui.privacy ? [
     ['Occupazione', pct(k.notti / giorni, 0), `${nf0.format(k.notti)} notti su ${giorni} giorni`, '', 'occupazione'],
-    ['Mutuo rimborsato', pct(k.capRimb / data.mutuo.importo), 'quota capitale restituita', '', 'mutuoPct'],
+    ['Mutuo rimborsato', pct(sm.capRimb / data.mutuo.importo), 'quota capitale restituita', '', 'mutuoPct'],
     ['Loan to value', pct(k.ltv, 0), 'debito ÷ valore immobile', '', 'ltv'],
     ['Tasse sul lordo', pct(k.ced / L), 'cedolare maturata ÷ lordo', '', 'tassePct'],
     ['Costi sul lordo', pct(k.costi / L), k.costiStimati ? `di cui stime ${pct(k.costiStimati / L)}` : 'tutti da spese reali', '', 'costiPct'],
   ] : [
     ['Lordo incassato', eur(k.lordo), `${nf0.format(k.notti)} notti · ADR ${k.notti ? eur(k.lordo / k.notti) : '—'}`, '', 'lordo'],
-    ['Debito residuo', eur(k.debito), `capitale rimborsato ${eur(k.capRimb)}`, '', 'debito'],
+    ['Debito residuo', eur(sm.debito), `capitale rimborsato ${eur(sm.capRimb)}${sm.n ? ` · dopo la rata n. ${sm.n}` : ''}`, '', 'debito'],
     ['Patrimonio netto immobiliare', eur(k.equity), `LTV ${pct(k.ltv, 0)} · valore ${eur(k.valore)}`, '', 'equity'],
     ['Cedolare da accantonare', eur(k.tasseDaAccantonare), `maturata ${eur(k.ced)} · trattenuta ${eur(k.ritenute)}`, '', 'cedolare'],
     ['Costi operativi', eur(k.costi), k.costiStimati ? `di cui stimati ${eur(k.costiStimati)}` : 'tutti da spese reali', '', 'costi'],
   ]));
   const bench = confrontoBenchmark(data, R);
-  info.setCtx('panoramica', { k, R, data, p, scenLabel, etaCassa, etaPatr, giorni, bench });
+  info.setCtx('panoramica', { k, R, data, p, scenLabel, etaCassa, etaPatr, giorni, bench, sm, fine });
   $('#kpi-grid').innerHTML = tiles.map(([l, v, s, c, key]) => `<div class="card tile"><div class="t-label"><span>${esc(l)}</span>${info.btn(key, l)}</div><div class="t-value ${c}">${v}</div><div class="t-sub">${s}</div></div>`).join('');
 
   renderRicaviChart(R);
@@ -506,13 +508,14 @@ function renderAcquisto(k, reg) {
   const m = data.mutuo;
   const piano = [...reg.piano.values()];
   const interessiTot = piano.reduce((s, r) => s + r.interessi, 0);
-  const pagate = piano.filter((r, i) => monthDiff([...reg.piano.keys()][i], fineAnalisi()) >= 0).length;
+  const sm = statoMutuo(reg.piano);
+  const pagate = sm.n;
   $('#mutuo-sub').textContent = maskText(`${m.banca} n. ${m.numero}`);
   $('#kv-mutuo').innerHTML = [
     ['Importo', eur(m.importo)], ['TAN fisso / TAEG', `${pct(m.tan, 2)} / ${pct(m.taeg, 2)}`], ['Durata', `${m.anni} anni · ${m.anni * 12} rate`],
     ['Rata (capitale + interessi)', eur(m.rata, 2)], ['Spese incasso rata', eur(m.spese_incasso, 2)], ['Addebito mensile', eur(m.rata + m.spese_incasso, 2)],
     ['Prima rata', `${new Date(m.prima_rata).toLocaleDateString('it-IT')} · ${eur(m.rata + m.spese_incasso + m.preammortamento, 2)}`],
-    ['Rate pagate', `${pagate} / ${m.anni * 12}`], ['Debito residuo', eur(k.debito)], ['Interessi totali (30 anni)', eur(interessiTot)],
+    ['Rate pagate', `${pagate} / ${m.anni * 12}`], ['Debito residuo', eur(sm.debito)], ['Interessi totali (30 anni)', eur(interessiTot)],
   ].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('') + (m.note ? `<dt class="fine-row">${esc(maskText(m.note))}</dt>` : '');
 }
 
@@ -703,6 +706,103 @@ function apri(dlg) {
   if (matchMedia('(pointer: fine)').matches) $('form', dlg).elements[0]?.focus({ preventScroll: true });
 }
 const dlgPren = modale($('#dlg-pren')); const dlgSp = modale($('#dlg-sp'));
+
+// ---------- Rate del mutuo: piano + rate pagate ----------
+const r2 = (x) => Math.round(x * 100) / 100;
+/** Data prevista dell'addebito della k-esima rata (stesso giorno della prima rata, mese per mese). */
+function dataRata(k) {
+  const [y, m, d] = data.mutuo.prima_rata.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(y, m + k, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + k, Math.min(d, ultimo))).toISOString().slice(0, 10);
+}
+const ratePagate = () => new Map((data.rate_pagate || []).map((r) => [Number(r.n), r]));
+/**
+ * Debito residuo "adesso": l'avanzamento maggiore tra l'ultimo mese chiuso (incassi del PM) e l'ultima rata che hai segnato pagata.
+ * Riguarda solo le card sul debito: cash flow, ROI e breakeven restano calcolati fino all'ultimo mese chiuso.
+ */
+function statoMutuo(piano) {
+  const voci = [...piano.entries()];
+  const fine = fineAnalisi();
+  const chiuse = voci.filter(([mese]) => monthDiff(mese, fine) >= 0);
+  const pag = ratePagate();
+  const nReg = Math.max(0, ...pag.keys());
+  const rigaReg = voci.find(([, r]) => r.n === nReg);
+  const debChiuso = chiuse.length ? chiuse[chiuse.length - 1][1].debito : data.mutuo.importo;
+  const debReg = rigaReg ? rigaReg[1].debito : data.mutuo.importo;
+  const n = Math.max(nReg, chiuse.length);
+  const debito = Math.min(debChiuso, debReg);
+  return { debito, capRimb: data.mutuo.importo - debito, n };
+}
+function renderRate() {
+  const piano = registro(data, fineAnalisi(), { stime: ui.stime }).piano;
+  const voci = [...piano.entries()];
+  const pag = ratePagate();
+  const oggi = today(); const tra7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const dIt = (v) => new Date(v).toLocaleDateString('it-IT');
+  const righe = voci.map(([mese, r], k) => ({ mese, k, r, data: dataRata(k), piani: r2(r.rata + r.spese + r.preamm), pag: pag.get(r.n) }));
+  const daConfermare = righe.filter((x) => !x.pag && x.data <= oggi);
+  const prossima = righe.find((x) => !x.pag && x.data > oggi);
+  const nPag = righe.filter((x) => x.pag).length;
+  const sm = statoMutuo(piano);
+  const parti = [`<strong>${nPag} ${nPag === 1 ? 'rata pagata' : 'rate pagate'}</strong> su ${data.mutuo.anni * 12}`, `debito residuo ${eur(sm.debito, 2)}`];
+  if (prossima) parti.push(`<span class="muted">prossima: rata n. ${prossima.r.n} il ${dIt(prossima.data)}, ${eur(prossima.piani, 2)}</span>`);
+  $('#rate-riepilogo').innerHTML = `<div class="card mt" style="padding-block:12px"><p style="margin:0">${parti.join(' · ')}${daConfermare.length ? ` · <strong style="color:var(--bad-ink)">${daConfermare.length} ${daConfermare.length === 1 ? 'rata da confermare' : 'rate da confermare'}</strong>` : ''}</p></div>`;
+  const badge = (x) => {
+    if (x.pag) return '<span class="badge ok">Pagata</span>';
+    if (x.data <= oggi) return '<span class="badge warn" title="La data di addebito è passata: se la banca l\'ha addebitata, segnala la rata come pagata">Da confermare</span>';
+    return '<span class="badge">Prevista</span>';
+  };
+  const riga = (x) => {
+    const scarto = x.pag ? r2(Number(x.pag.importo) - x.piani) : 0;
+    return `<tr><td class="n">${x.r.n}</td><td>${dIt(x.pag ? x.pag.data : x.data)}</td><td class="n">${eur(x.r.capitale, 2)}</td><td class="n">${eur(x.r.interessi, 2)}</td>
+      <td class="n">${eur(x.r.spese + x.r.preamm, 2)}</td><td class="n">${eur(x.piani, 2)}</td>
+      <td class="n">${x.pag ? `${eur(x.pag.importo, 2)}${Math.abs(scarto) > 0.5 ? `<span class="est" title="Diverso dal piano di ${eurS(scarto, 2)}">ᵃ</span>` : ''}` : '<span class="muted">—</span>'}</td>
+      <td class="n">${eur(x.r.debito, 2)}</td><td>${badge(x)}</td>
+      <td style="white-space:nowrap">${x.pag ? `<button class="btn small ghost" data-edit-rata="${x.r.n}">Modifica</button>` : x.data <= tra7 ? `<button class="btn small" data-pay-rata="${x.r.n}">Segna pagata</button>` : ''}</td></tr>`;
+  };
+  const tabella = (arr) => `<table><thead><tr><th class="n">N°</th><th>Data</th><th class="n">Capitale</th><th class="n">Interessi</th><th class="n" title="Spese di incasso e, nella prima rata, interessi di preammortamento">Spese</th><th class="n">Rata da piano</th><th class="n">Pagato</th><th class="n">Debito residuo</th><th>Stato</th><th></th></tr></thead><tbody>${arr.map(riga).join('')}</tbody></table>`;
+  const anni = {};
+  for (const x of righe) (anni[x.data.slice(0, 4)] ??= []).push(x);
+  const annoAperto = (daConfermare[0] || prossima || righe[righe.length - 1] || {}).data?.slice(0, 4);
+  $('#acc-rate').innerHTML = accordionHTML('rate', Object.keys(anni).sort().map((y) => {
+    const arr = anni[y]; const np = arr.filter((x) => x.pag).length; const dc = arr.filter((x) => !x.pag && x.data <= oggi).length;
+    return { key: y, titolo: `${y}${dc ? `<span class="badge warn">${dc} da confermare</span>` : ''}`, meta: `${np} / ${arr.length} ${arr.length === 1 ? 'rata pagata' : 'rate pagate'}`,
+      tot: `<strong title="Somma delle rate dell'anno: l'importo pagato dove l'hai registrato, quello del piano per le altre">${eur(arr.reduce((t, x) => t + (x.pag ? Number(x.pag.importo) : x.piani), 0), 2)}</strong>`,
+      body: tabella(arr), aperto: y === annoAperto };
+  }));
+  bindAccordion($('#acc-rate'));
+  const trova = (n) => righe.find((x) => x.r.n === Number(n));
+  $$('[data-pay-rata]').forEach((b) => b.onclick = () => fillRata(trova(b.dataset.payRata)));
+  $$('[data-edit-rata]').forEach((b) => b.onclick = () => fillRata(trova(b.dataset.editRata)));
+}
+const dlgRata = modale($('#dlg-rata'));
+function fillRata(x) {
+  const f = $('#f-rata');
+  f.reset();
+  f.dataset.n = x.r.n;
+  f.data.value = x.pag ? x.pag.data : (x.data <= today() ? x.data : today());
+  f.importo.value = x.pag ? x.pag.importo : x.piani;
+  f.nota.value = x.pag?.nota || '';
+  $('#rata-form-title').textContent = `Rata n. ${x.r.n}`;
+  $('#rata-piano').innerHTML = `Prevista il ${new Date(x.data).toLocaleDateString('it-IT')} · capitale ${eur(x.r.capitale, 2)} + interessi ${eur(x.r.interessi, 2)} + spese ${eur(x.r.spese + x.r.preamm, 2)} = <strong>${eur(x.piani, 2)}</strong>`;
+  $('#btn-rata-del').hidden = !x.pag;
+  $('[type=submit]', f).textContent = x.pag ? 'Salva' : 'Segna pagata';
+  apri(dlgRata);
+}
+$('#f-rata').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target; const fd = new FormData(f); const n = Number(f.dataset.n);
+  data.rate_pagate = (data.rate_pagate || []).filter((r) => Number(r.n) !== n)
+    .concat({ n, data: fd.get('data'), importo: Number(fd.get('importo')), ...(fd.get('nota') ? { nota: fd.get('nota') } : {}) }).sort((p, q) => p.n - q.n);
+  apriMese('rate', fd.get('data').slice(0, 4));
+  try { await persist(`Rata mutuo n. ${n} pagata: ${eur(Number(fd.get('importo')), 2)}`); dlgRata.close(); } catch (err) { if (err?.message) toast(err.message, true); }
+});
+$('#btn-rata-del').addEventListener('click', async () => {
+  const n = Number($('#f-rata').dataset.n);
+  if (!confirm(`Rimuovere la registrazione della rata n. ${n}? La rata resta nel piano.`)) return;
+  data.rate_pagate = (data.rate_pagate || []).filter((r) => Number(r.n) !== n);
+  try { await persist(`Rata mutuo n. ${n}: registrazione rimossa`); dlgRata.close(); } catch (err) { if (err?.message) toast(err.message, true); }
+});
 
 function renderPrenotazioni() {
   const lista = (data.prenotazioni || []).slice().sort((x, y) => x.check_out.localeCompare(y.check_out) || x.check_in.localeCompare(y.check_in));
