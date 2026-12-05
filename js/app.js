@@ -1,10 +1,10 @@
 import {
   confrontoBenchmark, CATEGORIE, NON_COSTI, monthKey, addMonths, monthDiff, monthsBetween, monthLabel, MESI,
   registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
-} from './finance.js?v=20261202a';
-import { getConfig, setConfig, makeStore } from './store.js?v=20261202a';
-import { createInfo } from './info.js?v=20261202a';
-import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261202a';
+} from './finance.js?v=20261205a';
+import { getConfig, setConfig, makeStore } from './store.js?v=20261205a';
+import { createInfo } from './info.js?v=20261205a';
+import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261205a';
 
 // ---------- Stato ----------
 let data = null;
@@ -733,6 +733,7 @@ function statoMutuo(piano) {
   const debito = Math.min(debChiuso, debReg);
   return { debito, capRimb: data.mutuo.importo - debito, n };
 }
+let rateTutte = false; // di norma si vede solo l'anno corrente; l'intero piano è a richiesta e non viene ricordato
 function renderRate() {
   const piano = registro(data, fineAnalisi(), { stime: ui.stime }).piano;
   const voci = [...piano.entries()];
@@ -763,18 +764,32 @@ function renderRate() {
   const tabella = (arr) => `<table><thead><tr><th class="n">N°</th><th>Data</th><th class="n">Capitale</th><th class="n">Interessi</th><th class="n" title="Spese di incasso e, nella prima rata, interessi di preammortamento">Spese</th><th class="n">Rata da piano</th><th class="n">Pagato</th><th class="n">Debito residuo</th><th>Stato</th><th></th></tr></thead><tbody>${arr.map(riga).join('')}</tbody></table>`;
   const anni = {};
   for (const x of righe) (anni[x.data.slice(0, 4)] ??= []).push(x);
-  const annoAperto = (daConfermare[0] || prossima || righe[righe.length - 1] || {}).data?.slice(0, 4);
-  $('#acc-rate').innerHTML = accordionHTML('rate', Object.keys(anni).sort().map((y) => {
+  const elenco = Object.keys(anni).sort();
+  // Anno di calendario; se il piano non è ancora iniziato il primo, se è finito l'ultimo.
+  const annoOra = anni[oggi.slice(0, 4)] ? oggi.slice(0, 4) : (oggi.slice(0, 4) < elenco[0] ? elenco[0] : elenco[elenco.length - 1]);
+  // Un anno con rate ancora da confermare resta visibile anche quando è passato.
+  const inEvidenza = new Set([annoOra, ...daConfermare.map((x) => x.data.slice(0, 4))]);
+  const visibili = rateTutte ? elenco : elenco.filter((y) => inEvidenza.has(y));
+  const bt = $('#btn-rate-tutte');
+  bt.hidden = elenco.length <= inEvidenza.size;
+  bt.textContent = rateTutte ? 'Comprimi' : 'Mostra tutto';
+  bt.setAttribute('aria-expanded', String(rateTutte));
+  $('#acc-rate').innerHTML = accordionHTML('rate', visibili.map((y) => {
     const arr = anni[y]; const np = arr.filter((x) => x.pag).length; const dc = arr.filter((x) => !x.pag && x.data <= oggi).length;
     return { key: y, titolo: `${y}${dc ? `<span class="badge warn">${dc} da confermare</span>` : ''}`, meta: `${np} / ${arr.length} ${arr.length === 1 ? 'rata pagata' : 'rate pagate'}`,
       tot: `<strong title="Somma delle rate dell'anno: l'importo pagato dove l'hai registrato, quello del piano per le altre">${eur(arr.reduce((t, x) => t + (x.pag ? Number(x.pag.importo) : x.piani), 0), 2)}</strong>`,
-      body: tabella(arr), aperto: y === annoAperto };
+      body: tabella(arr), aperto: inEvidenza.has(y) };
   }));
   bindAccordion($('#acc-rate'));
   const trova = (n) => righe.find((x) => x.r.n === Number(n));
   $$('[data-pay-rata]').forEach((b) => b.onclick = () => fillRata(trova(b.dataset.payRata)));
   $$('[data-edit-rata]').forEach((b) => b.onclick = () => fillRata(trova(b.dataset.editRata)));
 }
+$('#btn-rate-tutte').addEventListener('click', (e) => {
+  rateTutte = !rateTutte;
+  renderRate();
+  if (!rateTutte) e.target.scrollIntoView({ block: 'nearest' }); // richiudendo, la pagina si accorcia: resta sulla sezione
+});
 const dlgRata = modale($('#dlg-rata'));
 function fillRata(x) {
   const f = $('#f-rata');
