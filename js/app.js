@@ -1,10 +1,10 @@
 import {
   confrontoBenchmark, CATEGORIE, NON_COSTI, monthKey, addMonths, monthDiff, monthsBetween, monthLabel, MESI,
   registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
-} from './finance.js?v=20261205a';
-import { getConfig, setConfig, makeStore } from './store.js?v=20261205a';
-import { createInfo } from './info.js?v=20261205a';
-import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261205a';
+} from './finance.js?v=20261221a';
+import { getConfig, setConfig, makeStore } from './store.js?v=20261221a';
+import { createInfo } from './info.js?v=20261221a';
+import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261221a';
 
 // ---------- Stato ----------
 let data = null;
@@ -616,7 +616,7 @@ function renderRegistro() {
     ${inRitardo.length ? ` · <strong style="color:var(--bad-ink)">${inRitardo.length} ${inRitardo.length === 1 ? 'scaduta' : 'scadute'}</strong>` : ''}
     ${prossima ? `<span class="muted"> · prossima: ${dataIt(prossima.data)}, ${esc(CATEGORIE[prossima.categoria] || prossima.categoria)} ${eur(prossima.importo, 2)}</span>` : ''}</p></div>` : '';
   const righeSp = (arr) => `<table><thead><tr><th>Data</th><th>Stato</th><th>Categoria</th><th>Descrizione</th><th>Competenza</th><th class="n">Importo</th><th>Allegati</th><th></th></tr></thead><tbody>${arr.map((s) => `
-    <tr><td>${dataIt(s.data)}</td><td>${badgeStato(s)}</td><td>${esc(CATEGORIE[s.categoria] || s.categoria)}</td><td>${esc(s.descrizione || '')}</td>
+    <tr><td>${dataIt(s.data)}</td><td>${badgeStato(s)}</td><td>${esc(CATEGORIE[s.categoria] || s.categoria)}</td><td>${esc(s.descrizione || '')}${s.ripeti ? ` <span class="muted" title="Si ripete ogni ${Number(s.ripeti) === 12 ? 'anno' : `${s.ripeti} mesi`}">↻ ${Number(s.ripeti) === 12 ? 'annuale' : `ogni ${s.ripeti} mesi`}</span>` : ''}</td>
     <td>${s.competenza_dal ? `${monthLabel(s.competenza_dal)}${s.competenza_al && s.competenza_al !== s.competenza_dal ? ` → ${monthLabel(s.competenza_al)}` : ''}` : monthLabel(s.data.slice(0, 7))}</td>
     <td class="n">${eur(s.importo, 2)}</td><td>${allegatiLinks(s.allegati)}</td>
     <td style="white-space:nowrap">${aperta(s) ? `<button class="btn small" data-pay-sp="${s.id}">Segna pagata</button>` : ''}<button class="btn small ghost" data-edit-sp="${s.id}">Modifica</button><button class="btn small ghost danger" data-del-sp="${s.id}">Elimina</button></td></tr>`).join('')}</tbody></table>`;
@@ -640,8 +640,11 @@ function renderRegistro() {
   bindAccordion($('#acc-sp'));
   $$('[data-pay-sp]').forEach((b) => b.onclick = async () => {
     const s = data.spese.find((x) => x.id === b.dataset.paySp);
+    const statoPrima = statoSpesa(s);
     s.scadenza = s.scadenza || s.data; s.stato = 'pagata'; s.data = today();
+    const prossimaSp = prossimaScadenza(s, statoPrima);
     await persist(`Spesa pagata: ${CATEGORIE[s.categoria] || s.categoria} ${eur(s.importo, 2)}`);
+    if (prossimaSp) avvisoProssima(prossimaSp);
   });
   $$('[data-edit-sp]').forEach((b) => b.onclick = () => fillSpesa(data.spese.find((x) => x.id === b.dataset.editSp)));
   $$('[data-del-sp]').forEach((b) => b.onclick = async () => {
@@ -674,6 +677,29 @@ async function uploadFile(file, folder) {
   const safe = file.name.replace(/[^\w.\- ]+/g, '_');
   return store.upload(`allegati/${folder}/${Date.now()}-${safe}`, file);
 }
+
+// ---------- Spese ricorrenti ----------
+/** Stessa data n mesi dopo (a fine mese se quel giorno non esiste). */
+function piuMesi(giorno, n) {
+  const [y, m, d] = giorno.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10);
+}
+/** Spesa con «Ripeti» appena pagata: crea la scadenza successiva e le passa la ripetizione (così non se ne creano due). */
+function prossimaScadenza(s, statoPrima) {
+  const n = Number(s.ripeti);
+  if (!n || s.stato !== 'pagata') return null;
+  const quando = piuMesi(s.scadenza || s.data, n);
+  const sposta = (m) => piuMesi(`${m}-01`, n).slice(0, 7);
+  const dal = s.competenza_dal || s.data.slice(0, 7);
+  const nuova = { id: `s${Date.now().toString(36)}r`, stato: statoPrima === 'programmata' ? 'programmata' : 'da_pagare', scadenza: quando, data: quando,
+    categoria: s.categoria, importo: s.importo, competenza_dal: sposta(dal), competenza_al: sposta(s.competenza_al || dal),
+    descrizione: /\b20\d\d\b/.test(s.descrizione || '') ? '' : (s.descrizione || ''), ripeti: n, allegati: [] };
+  delete s.ripeti;
+  data.spese.push(nuova);
+  return nuova;
+}
+const avvisoProssima = (x) => toast(`Creata la prossima scadenza del ${new Date(x.data).toLocaleDateString('it-IT')}: controlla importo e data`);
 
 // ---------- Accordion per mese e modali (Registro) ----------
 /** gruppi: [{key, titolo, meta, tot, body, aperto, sep?}]. Lo stato aperto/chiuso scelto dall'utente è ricordato in ui.acc. */
@@ -710,11 +736,7 @@ const dlgPren = modale($('#dlg-pren')); const dlgSp = modale($('#dlg-sp'));
 // ---------- Rate del mutuo: piano + rate pagate ----------
 const r2 = (x) => Math.round(x * 100) / 100;
 /** Data prevista dell'addebito della k-esima rata (stesso giorno della prima rata, mese per mese). */
-function dataRata(k) {
-  const [y, m, d] = data.mutuo.prima_rata.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(y, m + k, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 1 + k, Math.min(d, ultimo))).toISOString().slice(0, 10);
-}
+const dataRata = (k) => piuMesi(data.mutuo.prima_rata, k);
 const ratePagate = () => new Map((data.rate_pagate || []).map((r) => [Number(r.n), r]));
 /**
  * Debito residuo "adesso": l'avanzamento maggiore tra l'ultimo mese chiuso (incassi del PM) e l'ultima rata che hai segnato pagata.
@@ -931,6 +953,7 @@ function fillSpesa(s) {
   f.stato.value = statoSpesa(s); aggiornaEtichettaData();
   f.data.value = s.data; f.categoria.value = s.categoria; f.importo.value = s.importo;
   f.competenza_dal.value = s.competenza_dal || ''; f.competenza_al.value = s.competenza_al || ''; f.descrizione.value = s.descrizione || '';
+  f.ripeti.value = s.ripeti || '';
   f.dataset.id = s.id;
   $('#sp-form-title').textContent = 'Modifica spesa';
   $('[data-again]', f).hidden = true;
@@ -954,9 +977,12 @@ $('#f-spesa').addEventListener('submit', async (e) => {
     const stato = fd.get('stato');
     const rec = { ...(prev || {}), id, stato, scadenza: stato === 'pagata' ? prev?.scadenza : fd.get('data'), data: fd.get('data'), categoria: fd.get('categoria'), importo: Number(fd.get('importo')),
       competenza_dal: dal, competenza_al: al, descrizione: fd.get('descrizione'), allegati: [...(prev?.allegati || []), ...(path ? [path] : [])] };
+    if (Number(fd.get('ripeti'))) rec.ripeti = Number(fd.get('ripeti')); else delete rec.ripeti;
     data.spese = data.spese.filter((x) => x.id !== id).concat(rec);
+    const prossimaSp = prossimaScadenza(rec, prev ? statoSpesa(prev) : 'da_pagare');
     apriMese('sp', rec.data.slice(0, 7));
     await persist(`Spesa ${CATEGORIE[rec.categoria]} ${eur(rec.importo, 2)}`);
+    if (prossimaSp) avvisoProssima(prossimaSp);
     f.reset();
     if (again) f.elements[0]?.focus({ preventScroll: true }); else dlgSp.close();
   } catch (err) { if (err?.message) toast(err.message, true); }

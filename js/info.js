@@ -139,6 +139,8 @@ export function createInfo(fmt) {
       sezioni: [
         { h: 'Esempi', html: 'Bolletta Edison di 180 € per nov–dic → competenza 2026-11 → 2026-12. TARI annuale → competenza gen–dic. Un <strong>rimborso anticipato</strong> riduce il debito e ricalcola la rata. Una <strong>cedolare versata (F24)</strong> abbassa le tasse da accantonare.' },
         { h: 'Stato', html: '<em>Da pagare</em> = bolletta ricevuta con scadenza (es. TARI «entro il…»). <em>Programmata</em> = addebito già fissato (es. RID) con la data prevista. <em>Pagata</em> = uscita effettiva. Lo stato non cambia i conti: una bolletta ricevuta è già un costo di competenza.' },
+        { h: 'Promemoria', html: 'Per le spese <em>Da pagare</em> GitHub ti avvisa 7 giorni prima, il giorno prima e il giorno dopo la scadenza, se risultano ancora aperte. Le <em>Programmate</em> non generano avvisi perché l\'addebito è automatico. L\'avviso si chiude quando segni la spesa come pagata.' },
+        { h: 'Ripeti', html: 'Per IMU, TARI e simili scegli <strong>Ogni 6 mesi</strong> o <strong>Ogni anno</strong>: quando la segni pagata viene creata la scadenza successiva con lo stesso importo. Controlla importo, data e descrizione. Per interrompere la serie scegli «Non si ripete».' },
         { h: 'Totali del mese', html: 'Ogni mese raggruppa le spese in base alla loro data (pagamento, scadenza o addebito) e ne mostra la somma: è l\'uscita di cassa del mese, non la competenza.' },
       ],
     },
