@@ -14,10 +14,10 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Ortigia Investimento</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-  <link rel="stylesheet" href="css/style.css?v=20261221a">
+  <link rel="stylesheet" href="css/style.css?v=20261223a">
   <script src="js/vendor/chart-4.4.1.umd.min.js" defer></script>
   <script src="js/vendor/xlsx-0.18.5.full.min.js" defer></script>
-  <script type="module" src="js/app.js?v=20261221a"></script>
+  <script type="module" src="js/app.js?v=20261223a"></script>
 </head>
 <body>
 <header class="top">
@@ -219,10 +219,12 @@
           <label class="f"><span id="lbl-data">Data pagamento</span><input type="date" name="data" required></label>
           <label class="f">Categoria<select name="categoria" id="sel-cat"></select></label>
           <label class="f">Importo (€)<input type="number" step="0.01" name="importo" required></label>
+          <label class="f">Commissioni / oneri (€)<input type="number" step="0.01" min="0" name="commissioni" placeholder="facoltativo"></label>
           <label class="f">Ripeti<select name="ripeti"><option value="">Non si ripete</option><option value="6">Ogni 6 mesi</option><option value="12">Ogni anno</option></select></label>
           <label class="f">Competenza dal<input type="month" name="competenza_dal"></label>
           <label class="f">Competenza al<input type="month" name="competenza_al"></label>
           <label class="f wide">Descrizione<input type="text" name="descrizione" placeholder="es. Edison bimestre nov–dic"></label>
+          <p class="muted wide" id="sp-totale" style="grid-column:1/-1;margin:0" hidden></p>
           <label class="f wide">Allegato (bolletta, F24…)<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg"></label>
         </div>
         <div class="actions"><button class="btn primary" type="submit">Salva</button><button class="btn" type="submit" data-again="1">Salva e aggiungi un'altra</button><button class="btn ghost" type="button" data-close>Annulla</button></div>

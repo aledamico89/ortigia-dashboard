@@ -17,6 +17,8 @@ export const CATEGORIE = {
 };
 // Categorie che non sono costi operativi (gestite a parte)
 export const NON_COSTI = ['cedolare', 'rimborso_anticipato'];
+/** `importo` di una spesa è ciò che esce dal conto (bolletta + commissioni); `commissioni` ne è la parte di oneri. */
+export const speseSenzaCommissioni = (s) => Number(s.importo) - (Number(s.commissioni) || 0);
 
 const r2 = (x) => Math.round(x * 100) / 100;
 
@@ -133,7 +135,7 @@ function allocaSpese(spese) {
 export function registro(data, fine, opts = { stime: true }) {
   const inizio = data.immobile.inizio_gestione;
   const extra = data.spese.filter((s) => s.categoria === 'rimborso_anticipato')
-    .map((s) => ({ mese: s.data.slice(0, 7), importo: Number(s.importo) }));
+    .map((s) => ({ mese: s.data.slice(0, 7), importo: speseSenzaCommissioni(s) })); // le commissioni non riducono il capitale
   const piano = pianoMutuo(data.mutuo, extra);
   const { alloc, coperti } = allocaSpese(data.spese);
   const incassi = Object.fromEntries(data.incassi.map((x) => [x.mese, x]));
@@ -213,7 +215,7 @@ export function kpi(data, reg, modoValore = 'nominale') {
   const posizione = (valore - debito) + cfCum - cap; // >=0 = breakeven patrimoniale
   const tasseMaturate = sum((r) => r.ced);
   const ritenute = sum((r) => r.ritenuta);
-  const tassePagate = data.spese.filter((s) => s.categoria === 'cedolare').reduce((s, x) => s + Number(x.importo), 0);
+  const tassePagate = data.spese.filter((s) => s.categoria === 'cedolare').reduce((s, x) => s + speseSenzaCommissioni(x), 0);
   return {
     mesi: R.length, cap, trans, debito, valore, cfCum, noiCum, capRimb, rival, posizione,
     lordo: sum((r) => r.lordo), comm: sum((r) => r.comm), fee: sum((r) => r.fee),
@@ -437,7 +439,7 @@ export function nettoPrenotazione(data, b, { ced = false, iva = false } = {}) {
  */
 export function coperturaRata(data, { da = data.immobile.inizio_gestione, visibileDa, mesi = 6, sfasamento = 1, ced = false, costi = false, iva = false, bacino = true }) {
   visibileDa = visibileDa && monthDiff(da, visibileDa) > 0 ? visibileDa : da;
-  const extra = data.spese.filter((s) => s.categoria === 'rimborso_anticipato').map((s) => ({ mese: s.data.slice(0, 7), importo: Number(s.importo) }));
+  const extra = data.spese.filter((s) => s.categoria === 'rimborso_anticipato').map((s) => ({ mese: s.data.slice(0, 7), importo: speseSenzaCommissioni(s) }));
   const piano = pianoMutuo(data.mutuo, extra);
   const incassi = Object.fromEntries(data.incassi.map((x) => [x.mese, x]));
   const perMese = {};

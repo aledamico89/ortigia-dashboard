@@ -1,10 +1,10 @@
 import {
   confrontoBenchmark, CATEGORIE, NON_COSTI, monthKey, addMonths, monthDiff, monthsBetween, monthLabel, MESI,
-  registro, kpi, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
-} from './finance.js?v=20261221a';
-import { getConfig, setConfig, makeStore } from './store.js?v=20261221a';
-import { createInfo } from './info.js?v=20261221a';
-import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261221a';
+  registro, kpi, speseSenzaCommissioni, capitaleProprio, costiTransazione, feePM, presets, simula, sintesiAnnua, stagionalita, valoreImmobile, pmt, commDaQuote, coperturaRata, nettoPrenotazione, lordoPrenotazione, nottiTra,
+} from './finance.js?v=20261223a';
+import { getConfig, setConfig, makeStore } from './store.js?v=20261223a';
+import { createInfo } from './info.js?v=20261223a';
+import { parseDate, toNum, isoDate, strip, CAMPI, riconosci, leggiResoconto, meseSuggerito, controlla, costruisciRecord } from './importers.js?v=20261223a';
 
 // ---------- Stato ----------
 let data = null;
@@ -618,7 +618,7 @@ function renderRegistro() {
   const righeSp = (arr) => `<table><thead><tr><th>Data</th><th>Stato</th><th>Categoria</th><th>Descrizione</th><th>Competenza</th><th class="n">Importo</th><th>Allegati</th><th></th></tr></thead><tbody>${arr.map((s) => `
     <tr><td>${dataIt(s.data)}</td><td>${badgeStato(s)}</td><td>${esc(CATEGORIE[s.categoria] || s.categoria)}</td><td>${esc(s.descrizione || '')}${s.ripeti ? ` <span class="muted" title="Si ripete ogni ${Number(s.ripeti) === 12 ? 'anno' : `${s.ripeti} mesi`}">↻ ${Number(s.ripeti) === 12 ? 'annuale' : `ogni ${s.ripeti} mesi`}</span>` : ''}</td>
     <td>${s.competenza_dal ? `${monthLabel(s.competenza_dal)}${s.competenza_al && s.competenza_al !== s.competenza_dal ? ` → ${monthLabel(s.competenza_al)}` : ''}` : monthLabel(s.data.slice(0, 7))}</td>
-    <td class="n">${eur(s.importo, 2)}</td><td>${allegatiLinks(s.allegati)}</td>
+    <td class="n">${eur(s.importo, 2)}${s.commissioni ? `<br><span class="muted" style="font-size:var(--fs-xs)">di cui ${eur(s.commissioni, 2)} commissioni</span>` : ''}</td><td>${allegatiLinks(s.allegati)}</td>
     <td style="white-space:nowrap">${aperta(s) ? `<button class="btn small" data-pay-sp="${s.id}">Segna pagata</button>` : ''}<button class="btn small ghost" data-edit-sp="${s.id}">Modifica</button><button class="btn small ghost danger" data-del-sp="${s.id}">Elimina</button></td></tr>`).join('')}</tbody></table>`;
   // un accordion per mese (data di pagamento/scadenza), dal più recente; si aprono i mesi con spese ancora aperte
   const perMeseSp = {};
@@ -693,7 +693,7 @@ function prossimaScadenza(s, statoPrima) {
   const sposta = (m) => piuMesi(`${m}-01`, n).slice(0, 7);
   const dal = s.competenza_dal || s.data.slice(0, 7);
   const nuova = { id: `s${Date.now().toString(36)}r`, stato: statoPrima === 'programmata' ? 'programmata' : 'da_pagare', scadenza: quando, data: quando,
-    categoria: s.categoria, importo: s.importo, competenza_dal: sposta(dal), competenza_al: sposta(s.competenza_al || dal),
+    categoria: s.categoria, importo: s.importo, ...(s.commissioni ? { commissioni: s.commissioni } : {}), competenza_dal: sposta(dal), competenza_al: sposta(s.competenza_al || dal),
     descrizione: /\b20\d\d\b/.test(s.descrizione || '') ? '' : (s.descrizione || ''), ripeti: n, allegati: [] };
   delete s.ripeti;
   data.spese.push(nuova);
@@ -951,18 +951,26 @@ function fillSpesa(s) {
   const f = $('#f-spesa');
   f.reset();
   f.stato.value = statoSpesa(s); aggiornaEtichettaData();
-  f.data.value = s.data; f.categoria.value = s.categoria; f.importo.value = s.importo;
+  f.data.value = s.data; f.categoria.value = s.categoria; f.importo.value = Math.round(speseSenzaCommissioni(s) * 100) / 100; f.commissioni.value = s.commissioni || '';
   f.competenza_dal.value = s.competenza_dal || ''; f.competenza_al.value = s.competenza_al || ''; f.descrizione.value = s.descrizione || '';
   f.ripeti.value = s.ripeti || '';
+  aggiornaTotaleSp();
   f.dataset.id = s.id;
   $('#sp-form-title').textContent = 'Modifica spesa';
   $('[data-again]', f).hidden = true;
   apri(dlgSp);
 }
+/** Con le commissioni, l'importo inserito è la bolletta e la spesa salvata è il totale addebitato. */
+function aggiornaTotaleSp() {
+  const f = $('#f-spesa'); const comm = Number(f.commissioni.value) || 0; const base = Number(f.importo.value) || 0;
+  const p = $('#sp-totale'); p.hidden = !comm;
+  p.innerHTML = comm ? `Totale addebitato: <strong>${eur(base + comm, 2)}</strong> (${eur(base, 2)} + ${eur(comm, 2)} di commissioni)` : '';
+}
+['importo', 'commissioni'].forEach((n) => $('#f-spesa')[n].addEventListener('input', aggiornaTotaleSp));
 function aggiornaEtichettaData() { $('#lbl-data').textContent = ETICHETTA_DATA[$('#sel-stato').value] || ETICHETTA_DATA.pagata; }
 $('#sel-stato').addEventListener('change', aggiornaEtichettaData);
 $('#btn-new-sp').addEventListener('click', () => { $('#f-spesa').reset(); apri(dlgSp); });
-$('#f-spesa').addEventListener('reset', (e) => { delete e.target.dataset.id; $('#sp-form-title').textContent = 'Nuova spesa'; $('[data-again]', e.target).hidden = false; setTimeout(aggiornaEtichettaData, 0); });
+$('#f-spesa').addEventListener('reset', (e) => { delete e.target.dataset.id; $('#sp-form-title').textContent = 'Nuova spesa'; $('[data-again]', e.target).hidden = false; setTimeout(() => { aggiornaEtichettaData(); aggiornaTotaleSp(); }, 0); });
 $('#f-spesa').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target; const fd = new FormData(f);
@@ -975,8 +983,9 @@ $('#f-spesa').addEventListener('submit', async (e) => {
   try {
     const path = await uploadFile(fd.get('file'), `spese/${dal}`);
     const stato = fd.get('stato');
-    const rec = { ...(prev || {}), id, stato, scadenza: stato === 'pagata' ? prev?.scadenza : fd.get('data'), data: fd.get('data'), categoria: fd.get('categoria'), importo: Number(fd.get('importo')),
+    const rec = { ...(prev || {}), id, stato, scadenza: stato === 'pagata' ? prev?.scadenza : fd.get('data'), data: fd.get('data'), categoria: fd.get('categoria'), importo: Math.round((Number(fd.get('importo')) + (Number(fd.get('commissioni')) || 0)) * 100) / 100,
       competenza_dal: dal, competenza_al: al, descrizione: fd.get('descrizione'), allegati: [...(prev?.allegati || []), ...(path ? [path] : [])] };
+    if (Number(fd.get('commissioni')) > 0) rec.commissioni = Number(fd.get('commissioni')); else delete rec.commissioni;
     if (Number(fd.get('ripeti'))) rec.ripeti = Number(fd.get('ripeti')); else delete rec.ripeti;
     data.spese = data.spese.filter((x) => x.id !== id).concat(rec);
     const prossimaSp = prossimaScadenza(rec, prev ? statoSpesa(prev) : 'da_pagare');
